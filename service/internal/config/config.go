@@ -96,24 +96,42 @@ func LoadConfig(cfg *Config) error {
 	return loadConfigFromFile(cfg, cfgFile)
 }
 
-func loadConfigFromFile(cfg *Config, cfgFile string) error {
-	if _, err := os.Stat(cfgFile); err != nil {
-		if os.IsNotExist(err) {
-			cfg.LoadError = fmt.Sprintf("config.yaml cannot be found at %s", cfgFile)
-		} else {
-			cfg.LoadError = fmt.Sprintf("config.yaml could not be read: %v", err)
-		}
+func checkConfigFileExists(cfg *Config, cfgFile string) error {
+	_, err := os.Stat(cfgFile)
 
-		return err
+	switch {
+	case err == nil:
+		return nil
+	case os.IsNotExist(err):
+		cfg.LoadError = fmt.Sprintf("config.yaml cannot be found at %s", cfgFile)
+	default:
+		cfg.LoadError = fmt.Sprintf("config.yaml could not be read: %v", err)
 	}
 
+	return err
+}
+
+func parseConfigFile(cfg *Config, cfgFile string) (*koanf.Koanf, error) {
 	k := koanf.New(".")
 	if err := k.Load(file.Provider(cfgFile), yaml.Parser()); err != nil {
 		cfg.LoadError = fmt.Sprintf("config.yaml could not be read: %v", err)
-		return err
+		return nil, err
 	}
 	if err := k.Unmarshal("", cfg); err != nil {
 		cfg.LoadError = fmt.Sprintf("config.yaml is invalid: %v", err)
+		return nil, err
+	}
+
+	return k, nil
+}
+
+func loadConfigFromFile(cfg *Config, cfgFile string) error {
+	if err := checkConfigFileExists(cfg, cfgFile); err != nil {
+		return err
+	}
+
+	k, err := parseConfigFile(cfg, cfgFile)
+	if err != nil {
 		return err
 	}
 
